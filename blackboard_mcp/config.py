@@ -82,4 +82,5 @@ def load_settings() -> Settings:
     if s.download_dir is None:
         s.download_dir = slidemate_library() or Path.home() / "BlackboardFiles"
     s.home.mkdir(parents=True, exist_ok=True)
+    s.home.chmod(0o700)
     return s

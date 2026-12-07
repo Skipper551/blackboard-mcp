@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable, Iterator
-from urllib.parse import unquote, urljoin
+from urllib.parse import unquote, urljoin, urlparse
 
 import httpx
 from bs4 import BeautifulSoup
@@ -70,7 +70,9 @@ def body_links(html: str | None, base_url: str) -> list[dict]:
             if href in seen:
                 continue
             seen.add(href)
-            internal = "bbcswebdav" in href or "/bbcswebdav/" in href
+            parsed = urlparse(href)
+            internal = (parsed.hostname or "").lower() == (urlparse(base_url).hostname or "").lower() \
+                and "/bbcswebdav/" in parsed.path
             name, is_image = None, tag == "img"
             if el.get("data-bbfile"):
                 try:
@@ -111,13 +113,24 @@ class Blackboard:
         self._client = self._new_client()
         self._me: dict | None = None
 
+    @property
+    def _host(self) -> str:
+        return (urlparse(self.s.base_url).hostname or "").lower()
+
     def _new_client(self) -> httpx.Client:
-        return httpx.Client(base_url=self.s.base_url, cookies=load_cookies(self.s), transport=self._transport,
+        # Scope every cookie to the Blackboard host. A plain dict would be sent to ANY host the client visits.
+        jar = httpx.Cookies()
+        for name, value in load_cookies(self.s).items():
+            jar.set(name, value, domain=self._host)
+        return httpx.Client(base_url=self.s.base_url, cookies=jar, transport=self._transport,
                             follow_redirects=True, timeout=httpx.Timeout(30, read=120),
                             headers={"Accept": "application/json", "User-Agent": "blackboard-mcp/0.1 (+https://github.com/Mattlo0546/blackboard-mcp)"})
 
     # -- low level -------------------------------------------------------
     def _request(self, method: str, url: str, *, stream: bool = False, retry_auth: bool = True, **kw) -> httpx.Response:
+        target = (urlparse(urljoin(self.s.base_url + "/", url)).hostname or "").lower()
+        if target != self._host:
+            raise ValueError(f"refusing to request {target or url!r}: not the Blackboard host {self._host!r}")
         if not self._client.cookies:
             if not (self._refresher and self._refresher(self.s)):
                 raise LoginRequired()

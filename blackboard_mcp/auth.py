@@ -9,6 +9,7 @@ keep the resulting session cookies. The same browser profile remembers the SSO
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 
@@ -49,7 +50,9 @@ def load_cookies(settings: Settings) -> dict[str, str]:
 
 def save_cookies(settings: Settings, cookies: list[dict]) -> None:
     p = settings.cookies_path
-    p.write_text(json.dumps({"saved": time.time(), "cookies": cookies}, indent=1))
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(json.dumps({"saved": time.time(), "cookies": cookies}, indent=1))
     p.chmod(0o600)
 
 
