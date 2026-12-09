@@ -104,6 +104,26 @@ def test_stdio_lists_tools_and_keeps_stdout_clean():
         rpc(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}})
         p.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
         names = {t["name"] for t in rpc(2, "tools/list")["result"]["tools"]}
-        assert {"bb_login", "bb_sync", "bb_sync_status", "bb_upcoming", "bb_announcements", "bb_set_courses"} <= names
+        assert {"bb_login", "bb_sync", "bb_sync_status", "bb_upcoming", "bb_grades", "bb_announcements", "bb_set_courses"} <= names
     finally:
         p.kill()
+
+
+def test_grades_state_machine():
+    from blackboard_mcp.bb import Blackboard
+    bb = Blackboard.__new__(Blackboard)
+    bb._me = {"id": "_1_1"}
+    cols = [{"id": "c1", "name": "Done", "grading": {"due": "2026-11-01T00:00:00Z"}},
+            {"id": "c2", "name": "Missed", "grading": {"due": "2026-11-01T00:00:00Z"}},
+            {"id": "c3", "name": "Future", "grading": {"due": "2099-01-01T00:00:00Z"}},
+            {"id": "c4", "name": "Sent", "grading": {"due": "2026-11-01T00:00:00Z"}}]
+    recs = {"c1": {"status": "Graded", "score": 9}, "c2": {"status": "NotAttempted"}, "c3": {}, "c4": {"status": "NeedsGrading"}}
+    atts = {"c1": [{"created": "2026-10-30T00:00:00Z"}], "c2": [], "c3": [], "c4": [{"created": "2026-10-31T00:00:00Z"}]}
+    bb.gradebook_columns = lambda pk: cols
+    bb.my_grade = lambda pk, cid: recs[cid]
+    bb.my_attempts = lambda pk, cid: atts[cid]
+    got = {g["name"]: g["state"] for g in bb.grades("x", now=datetime(2026, 12, 7, tzinfo=timezone.utc))}
+    assert got == {"Done": "graded", "Missed": "NOT SUBMITTED, deadline passed", "Future": "not submitted yet",
+                   "Sent": "submitted, not graded yet"}
+    bb.my_grade, bb.my_attempts = (lambda pk, cid: None), (lambda pk, cid: None)
+    assert bb.grades("x")[0]["state"].startswith("unknown")

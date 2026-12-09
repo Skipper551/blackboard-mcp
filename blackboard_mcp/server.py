@@ -17,7 +17,7 @@ mcp = FastMCP(
     "blackboard",
     instructions=(
         "Tools for the student's Blackboard (Ultra). bb_courses lists current courses; bb_browse shows a course's "
-        "content; bb_upcoming lists due dates; bb_announcements shows recent announcements; bb_download saves one "
+        "content; bb_upcoming lists due dates; bb_grades shows which assignments you submitted, missed or got graded; bb_announcements shows recent announcements; bb_download saves one "
         "item's files; bb_sync downloads every current course's PDFs, skipping sites that aren't courses and posters, "
         "handbooks and forms (check bb_sync_status; bb_set_courses changes which courses it pulls). If any tool reports "
         "that sign-in is needed, call bb_login, which opens a browser window for the university sign-in."
@@ -165,6 +165,25 @@ async def bb_upcoming(days: int = 21) -> dict:
                  for it in bb.calendar_due(now - timedelta(days=1), now + timedelta(days=days))]
         items.sort(key=lambda i: i["due"] or "")
         return {"window_days": days, "items": items}
+    return await _run(go)
+
+
+@mcp.tool()
+async def bb_grades(course: str | None = None, only_problems: bool = False) -> dict:
+    """Your own submission state and grade for every assignment, in one course or all current ones. `state` says
+    graded, submitted, not submitted yet, or NOT SUBMITTED (deadline passed). only_problems=True keeps just the
+    missed, ungraded-after-deadline or unknown ones."""
+    def go():
+        bb = _bb()
+        cs = [bb.find_course(course)] if course else Syncer(_settings, bb).courses()
+        out = []
+        for c in cs:
+            rows = bb.grades(c.id)
+            if only_problems:
+                rows = [r for r in rows if r["state"].startswith(("NOT SUBMITTED", "unknown"))]
+            if rows:
+                out.append({"course": c.short_name(), "items": rows})
+        return {"courses": out}
     return await _run(go)
 
 

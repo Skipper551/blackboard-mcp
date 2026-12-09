@@ -271,6 +271,56 @@ class Blackboard:
         except (PermissionError, httpx.HTTPStatusError):
             return []
 
+    def my_grade(self, course_pk: str, column_id: str) -> dict | None:
+        """Your own grade record for one gradebook column, or None if Blackboard won't show it."""
+        uid = self.me()["id"]
+        try:
+            return self.get(f"{API}/v1/courses/{course_pk}/gradebook/columns/{column_id}/users/{uid}")
+        except (PermissionError, httpx.HTTPStatusError):
+            return None
+
+    def my_attempts(self, course_pk: str, column_id: str) -> list[dict] | None:
+        """Your submitted attempts for one gradebook column. None means Blackboard refused every route."""
+        uid = self.me()["id"]
+        for path, params in ((f"{API}/v1/courses/{course_pk}/gradebook/columns/{column_id}/users/{uid}/attempts", {}),
+                             (f"{API}/v1/courses/{course_pk}/gradebook/columns/{column_id}/attempts", {"userId": uid})):
+            try:
+                return [a for a in self.paged(path, **params) if a.get("userId") in (None, uid)]
+            except (PermissionError, httpx.HTTPStatusError):
+                continue
+        return None
+
+    def grades(self, course_pk: str, now: datetime | None = None) -> list[dict]:
+        """Every gradebook column in a course with your submission state, score and due date."""
+        now = now or datetime.now().astimezone()
+        out = []
+        for col in self.gradebook_columns(course_pk):
+            if (col.get("availability") or {}).get("available") == "No":
+                continue
+            grading = col.get("grading") or {}
+            due = grading.get("due")
+            rec = self.my_grade(course_pk, col["id"])
+            attempts = self.my_attempts(course_pk, col["id"])
+            graded = bool(rec) and rec.get("status") == "Graded"
+            if attempts:
+                state = "graded" if graded else "submitted, not graded yet"
+            elif graded:
+                state = "graded"
+            elif attempts is None and rec is None:
+                state = "unknown (Blackboard hides this from students)"
+            elif rec and rec.get("status") == "NeedsGrading":
+                state = "submitted, not graded yet"
+            else:
+                d = parse_dt(due)
+                state = "NOT SUBMITTED, deadline passed" if d and d < now else "not submitted yet"
+            out.append({"id": col["id"], "name": col.get("name"), "due": due, "state": state,
+                        "score": (rec or {}).get("score"), "possible": (col.get("score") or {}).get("possible"),
+                        "attempts": None if attempts is None else len(attempts),
+                        "last_attempt": max((a.get("created") or "" for a in attempts or []), default=None) or None,
+                        "feedback": html_to_text((rec or {}).get("feedback"))[:300]})
+        out.sort(key=lambda g: g["due"] or "9999")
+        return out
+
     def calendar_due(self, since: datetime, until: datetime) -> list[dict]:
         """Due dates across all courses (gradebook columns on the calendar)."""
         items: list[dict] = []

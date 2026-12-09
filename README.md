@@ -53,6 +53,7 @@ claude mcp add blackboard -e BB_BASE_URL=https://www.ole.bris.ac.uk -- ~/.local/
 | `bb_browse` | A course's content (or one folder's): titles, text, links, grade columns |
 | `bb_download` | Every file in one content item |
 | `bb_upcoming` | Due dates in the next N days (default 21) |
+| `bb_grades` | Your submission state and grade for each assignment (submitted, graded, or missed past the deadline) |
 | `bb_announcements` | Recent announcements, for one course or all of this year's |
 | `bb_sync` / `bb_sync_status` | Download the PDFs from this year's courses (or the ones named), in the background |
 | `bb_set_courses` | Change which courses a full sync pulls (`include` an info site it skips, `exclude` a course) |
