@@ -43,6 +43,44 @@ Then add it to your MCP client with the same `BB_BASE_URL` in its environment:
 claude mcp add blackboard -e BB_BASE_URL=https://www.ole.bris.ac.uk -- ~/.local/bin/blackboard-mcp serve
 ```
 
+## Install the Kozminski fork (pinned, macOS)
+
+This fork adds a security fix (session cookies are only ever sent to your Blackboard host) and the `bb_grades` tool.
+The commands below pin the install to one exact commit, so nothing changes under you. You need Google Chrome installed.
+
+**Step 1: install and sign in.** This installs uv, installs the pinned version, and opens Chrome for the university sign-in:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+~/.local/bin/uv tool install --managed-python https://github.com/Skipper551/blackboard-mcp/archive/fbfaaf954a702eb64024ef9af6c68da1e62b9f56.zip
+BB_BASE_URL=https://kozminski.blackboard.com ~/.local/bin/blackboard-mcp login
+```
+
+**Step 2: add it to Claude Desktop.** This backs up your existing config to `claude_desktop_config.json.bak`, keeps your other servers, and adds the `blackboard` entry:
+
+```bash
+python3 - <<'EOF'
+import json, os, shutil
+p = os.path.expanduser("~/Library/Application Support/Claude/claude_desktop_config.json")
+os.makedirs(os.path.dirname(p), exist_ok=True)
+cfg = {}
+if os.path.exists(p):
+    shutil.copy(p, p + ".bak")
+    with open(p) as f:
+        cfg = json.load(f)
+cfg.setdefault("mcpServers", {})["blackboard"] = {
+    "command": os.path.expanduser("~/.local/bin/blackboard-mcp"),
+    "args": ["serve"],
+    "env": {"BB_BASE_URL": "https://kozminski.blackboard.com"},
+}
+with open(p, "w") as f:
+    json.dump(cfg, f, indent=2)
+print("done:", list(cfg["mcpServers"]))
+EOF
+```
+
+Then quit Claude Desktop fully (Cmd+Q) and reopen it. To update later, run the `uv tool install --force` line again with a newer commit.
+
 ## Tools
 
 | Tool | What it does |
